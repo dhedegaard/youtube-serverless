@@ -32,7 +32,7 @@ There are two distinct test layers:
     They need real env, so they are **local-only** — CI runs only `test:unit`.
 
 Other notes:
-- Node >= 24, ESM (`"type": "module"`). TypeScript is `@tsconfig/strictest` and ESLint is
+- Node >= 26, ESM (`"type": "module"`). TypeScript is `@tsconfig/strictest` and ESLint is
   `strictTypeChecked` — expect `noUncheckedIndexedAccess`, so index/env access uses bracket
   notation (`process.env['X']`, `styles['title']`).
 - `npm run build` prints **no JS size columns** (only Route/Revalidate/Expire), so bundle-size
