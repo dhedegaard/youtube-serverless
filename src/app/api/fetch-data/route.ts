@@ -62,6 +62,8 @@ const fetchChannelVideos = async (channel: Channel): Promise<VideoWithoutShortCl
         thumbnail,
         channelTitle: videoItem.snippet.channelTitle,
         title: videoItem.snippet.title,
+        // Deliberately `snippet.publishedAt`, not `contentDetails.videoPublishedAt`:
+        // they only differ for livestreams, where this one is the stream start.
         videoPublishedAt: videoItem.snippet.publishedAt,
         channelThumbnail: channel.thumbnail,
         channelLink: `https://www.youtube.com/channel/${channel.channelId}`,
