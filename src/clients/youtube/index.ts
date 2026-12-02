@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 import { SERVER_ENV } from '../../utils/server-env'
 import { parseAvailablePlaylistItems, type VideoItem } from './playlist-items'
 import {
+  describeProbeError,
   interpretShortsProbeResponse,
   ShortsProbeResult,
   type ShortsProbeUnknown,
@@ -184,7 +185,7 @@ export const isVideoServedAsShort = z
     } catch (error: unknown) {
       return {
         isServedAsShort: null,
-        detail: error instanceof Error ? error.name : 'unknown error',
+        detail: describeProbeError(error),
       } satisfies ShortsProbeUnknown
     }
   })

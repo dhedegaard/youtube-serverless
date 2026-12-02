@@ -65,6 +65,23 @@ export const interpretShortsProbeResponse = ({
   } satisfies ShortsProbeUnknown
 }
 
+const errorCode = (value: unknown): string | null => {
+  if (typeof value !== 'object' || value === null || !('code' in value)) return null
+  return typeof value.code === 'string' ? value.code : null
+}
+
+// Node's fetch reports network failures as a bare `TypeError: fetch failed`,
+// with the actual reason (ECONNRESET, UND_ERR_CONNECT_TIMEOUT, …) on `cause`.
+export const describeProbeError = (error: unknown): string => {
+  if (!(error instanceof Error)) return 'unknown error'
+  const head = `${error.name}: ${error.message}`
+  const { cause } = error
+  if (cause == null) return head
+  const code = errorCode(cause)
+  if (code != null) return `${head} (${code})`
+  return cause instanceof Error ? `${head} (${cause.name}: ${cause.message})` : head
+}
+
 export interface ShortsProbeSummary {
   short: number
   notShort: number

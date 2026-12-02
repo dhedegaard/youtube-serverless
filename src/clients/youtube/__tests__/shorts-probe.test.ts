@@ -1,5 +1,24 @@
 import { expect, test } from 'vitest'
-import { interpretShortsProbeResponse, summarizeShortsProbes } from '../shorts-probe'
+import {
+  describeProbeError,
+  interpretShortsProbeResponse,
+  summarizeShortsProbes,
+} from '../shorts-probe'
+
+test('describes fetch failures with the underlying cause', () => {
+  const connReset = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })
+  expect(describeProbeError(new TypeError('fetch failed', { cause: connReset }))).toBe(
+    'TypeError: fetch failed (ECONNRESET)'
+  )
+  // A cause without a code falls back to its name and message.
+  expect(
+    describeProbeError(new TypeError('fetch failed', { cause: new Error('other side closed') }))
+  ).toBe('TypeError: fetch failed (Error: other side closed)')
+  expect(describeProbeError(new DOMException('The operation timed out.', 'TimeoutError'))).toBe(
+    'TimeoutError: The operation timed out.'
+  )
+  expect(describeProbeError('boom')).toBe('unknown error')
+})
 
 test('200 means the video is served as a short', () => {
   expect(interpretShortsProbeResponse({ status: 200, location: null })).toEqual({
