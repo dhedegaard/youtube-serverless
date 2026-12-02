@@ -1,6 +1,11 @@
 import * as z from 'zod/mini'
 import { SERVER_ENV } from '../../utils/server-env'
 import { parseAvailablePlaylistItems, type VideoItem } from './playlist-items'
+import {
+  interpretShortsProbeResponse,
+  ShortsProbeResult,
+  type ShortsProbeUnknown,
+} from './shorts-probe'
 
 // YouTube Data API list endpoints cap page sizes at 50.
 const YOUTUBE_MAX_RESULTS = 50
@@ -31,7 +36,9 @@ const channelInfoItemSchema = z.object({
 export interface ChannelInfoItem extends z.infer<typeof channelInfoItemSchema> {}
 const channelInfoSchema = z.object({
   /** Not defined when there's no result for given channel ID input parameter. */
-  items: z.optional(z.array(channelInfoItemSchema as z.ZodMiniType<ChannelInfoItem, ChannelInfoItem>)),
+  items: z.optional(
+    z.array(channelInfoItemSchema as z.ZodMiniType<ChannelInfoItem, ChannelInfoItem>)
+  ),
 })
 interface ChannelInfo extends z.infer<typeof channelInfoSchema> {}
 
@@ -115,7 +122,10 @@ export interface ContentDetailsResponseItem extends z.infer<typeof ContentDetail
 
 const ContentDetailsResponse = z.object({
   items: z.array(
-    ContentDetailsResponseItem as z.ZodMiniType<ContentDetailsResponseItem, ContentDetailsResponseItem>
+    ContentDetailsResponseItem as z.ZodMiniType<
+      ContentDetailsResponseItem,
+      ContentDetailsResponseItem
+    >
   ),
 })
 export interface ContentDetailsResponse extends z.infer<typeof ContentDetailsResponse> {}
@@ -153,28 +163,28 @@ export const getContentDetailsForVideos = z
 export const isVideoServedAsShort = z
   .function({
     input: [z.object({ videoId: z.string().check(z.minLength(1)) })],
-    output: z.nullable(z.boolean()),
+    output: ShortsProbeResult,
   })
-  .implementAsync(async function isVideoServedAsShort({ videoId }): Promise<boolean | null> {
+  .implementAsync(async function isVideoServedAsShort({ videoId }): Promise<ShortsProbeResult> {
     try {
       const url = new URL(`https://www.youtube.com/shorts/${encodeURIComponent(videoId)}`)
       const response = await fetch(url, {
         method: 'HEAD',
         redirect: 'manual',
+        // Pre-answer the cookie-consent prompt: without it, requests from EU IPs
+        // with a browser- or Node-like User-Agent are redirected to
+        // consent.youtube.com instead of answering, leaving videos unclassified.
+        headers: { cookie: 'SOCS=CAI' },
         signal: AbortSignal.timeout(5_000),
       })
-
-      if (response.status === 200) {
-        return true
-      }
-
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location')
-        return location == null || !location.includes('/watch') ? null : false
-      }
-
-      return null
-    } catch {
-      return null
+      return interpretShortsProbeResponse({
+        status: response.status,
+        location: response.headers.get('location'),
+      })
+    } catch (error: unknown) {
+      return {
+        isServedAsShort: null,
+        detail: error instanceof Error ? error.name : 'unknown error',
+      } satisfies ShortsProbeUnknown
     }
   })

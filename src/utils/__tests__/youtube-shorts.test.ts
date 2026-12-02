@@ -42,6 +42,14 @@ test('treats the 3-minute cutoff as inclusive', () => {
   expect(isShortDuration(SHORT_DURATION_IN_SECONDS + 1)).toBe(false) // 181s
 })
 
+test('a zero duration (live stream in progress) is not a short', () => {
+  expect(isShortDuration(0)).toBe(false)
+  expect(classifyShortVideo({ isServedAsShort: null, durationInSeconds: 0 })).toEqual({
+    isShort: false,
+    shortDetectionMethod: 'unknown',
+  })
+})
+
 test('reuses only authoritative youtube-shorts-url classifications', () => {
   const reusable = reusableShortClassifications([
     { videoId: 'a', isShort: true, shortDetectionMethod: 'youtube-shorts-url' },

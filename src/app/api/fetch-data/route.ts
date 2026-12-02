@@ -7,7 +7,13 @@ import {
   isVideoServedAsShort,
   getVideosForChannelId,
 } from '../../../clients/youtube'
+import {
+  type ShortsProbeResult,
+  type ShortsProbeUnknown,
+  summarizeShortsProbes,
+} from '../../../clients/youtube/shorts-probe'
 import type { Channel } from '../../../models/channel'
+import type { Video } from '../../../models/video'
 import { isApiRequestAuthenticated } from '../../../utils/api-helpers'
 import { settleWithConcurrency } from '../../../utils/concurrency'
 import { SERVER_ENV } from '../../../utils/server-env'
@@ -147,29 +153,42 @@ export const POST = async (request: NextRequest) => {
     // drop it or fail the run, so fall back to duration-only detection (as
     // normalizeStoredVideo does for older records) and log — rather than letting
     // it surface as a rejected result the unwrap would silently discard.
+    const probeResults: ShortsProbeResult[] = []
     const classified = await settleWithConcurrency({
       items: videosToStore,
       limit: SHORTS_CONCURRENCY,
       worker: async (video) => {
         const reused = priorShorts.get(video.videoId)
         if (reused != null) {
-          return { ...video, ...reused }
+          return { ...video, ...reused } satisfies Video
         }
-        const isServedAsShort = await isVideoServedAsShort({ videoId: video.videoId }).catch(
+        const probe = await isVideoServedAsShort({ videoId: video.videoId }).catch(
           (error: unknown) => {
             console.error(`Failed to classify video ${video.videoId} as short:`, error)
-            return null
+            return {
+              isServedAsShort: null,
+              detail: 'probe threw',
+            } satisfies ShortsProbeUnknown
           }
         )
+        probeResults.push(probe)
         return {
           ...video,
-          ...classifyShortVideo({ durationInSeconds: video.durationInSeconds, isServedAsShort }),
-        }
+          ...classifyShortVideo({
+            durationInSeconds: video.durationInSeconds,
+            isServedAsShort: probe.isServedAsShort,
+          }),
+        } satisfies Video
       },
     })
     const videos = classified.flatMap((outcome) =>
       outcome.status === 'fulfilled' ? [outcome.value] : []
     )
+    // Surfaced in logs and the response so a probe that YouTube stops answering
+    // (consent wall, bot check) shows up instead of silently degrading to the
+    // duration fallback.
+    const shortsProbes = summarizeShortsProbes(probeResults)
+    console.info('Shorts probe outcomes:', shortsProbes)
 
     await dbClient.putLatestVideos({ videos })
     revalidatePath('/')
@@ -181,6 +200,7 @@ export const POST = async (request: NextRequest) => {
         failedChannels: failedCount,
         videoCount: videos.length,
         reusedShortClassifications: reusedCount,
+        shortsProbes,
       },
       { status }
     )

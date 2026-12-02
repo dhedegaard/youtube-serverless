@@ -4,8 +4,10 @@ import type { ShortDetectionMethod, Video } from '../models/video'
 // https://support.google.com/youtube/answer/15424877
 export const SHORT_DURATION_IN_SECONDS = 3 * 60
 
+// A zero duration isn't a real length: live streams in progress report `P0D`,
+// so they'd otherwise all be filed as shorts.
 export const isShortDuration = (durationInSeconds: number): boolean =>
-  durationInSeconds <= SHORT_DURATION_IN_SECONDS
+  durationInSeconds > 0 && durationInSeconds <= SHORT_DURATION_IN_SECONDS
 
 export interface ShortClassification {
   isShort: boolean
