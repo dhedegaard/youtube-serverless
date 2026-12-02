@@ -45,6 +45,10 @@ app and most route modules fail to load if any are missing. Set them in `.envrc`
 `MONGODB_URI`, `YOUTUBE_API_KEY`, `SECRET` (and optionally `CRON_SECRET`). Never import
 `server-env` into code meant to be unit-tested without env.
 
+- `.envrc`'s `MONGODB_URI` is the **production** database: local `fetch-data`/`refresh-channels`
+  runs (incl. `tests/api.spec.ts`) write prod data. For read-only scratch scripts:
+  `direnv exec . env NODE_PATH=$PWD/node_modules node <script>.cjs`.
+
 ## Architecture
 
 A YouTube subscription replacement: it tracks a set of channels, periodically pulls their
@@ -58,10 +62,18 @@ lists the uploads playlist (`getVideosForChannelId`), fetches durations/live sta
 and writes them. The homepage server component reads that stored set. The YouTube client lives
 in `src/clients/youtube/`; the Mongo client + all DB access in `src/clients/mongodb/`.
 
+- Nothing in the repo schedules `fetch-data`: Vercel cron was dropped (Hobby plan), so an external
+  caller POSTs it. Trigger by hand with
+  `direnv exec . sh -c 'curl -X POST -H "Authorization: $SECRET" https://ut.dhedegaard.dk/api/fetch-data'`;
+  its JSON (`shortsProbes`, `carriedOverVideos`, `failedChannels`) is the main diagnostic, since
+  Hobby keeps runtime logs only ~1 h. Functions run in EU regions (`fra1`/`arn1`).
+
 **MongoDB shape (`youtube-serverless` db):** two collections. `channels` holds one document per
 tracked channel. `videos` holds a **single document** with a `videos` array — written with
 `updateOne({}, …, { upsert: true })` and read with `findOne()`. Stored videos may predate the
 shorts fields, so `normalizeStoredVideo` backfills `isShort`/`shortDetectionMethod` on read.
+`getLatestVideos` is `unstable_cache`d (1 h, tag `latest-videos`) for rendering; refresh logic must
+use the uncached `getStoredVideos` — writes from another process don't invalidate the cache.
 
 **Frontend:** App Router, React 19 with the **React Compiler enabled** (`reactCompiler: true`).
 Manual `useMemo`/`useCallback`/`memo` are kept intentionally as a safety net alongside the
