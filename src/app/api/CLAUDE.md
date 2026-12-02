@@ -6,7 +6,10 @@ and `refreshAllChannels` (`refresh-channels`) — which decides what to persist 
 HTTP-status policy (`src/utils/refresh-status.ts`, `refreshStatus`): **no channel succeeded →
 500** (and the DB is left untouched rather than blanked — `videosToStore` is `null`), **all
 succeeded → 200**, **some succeeded → 207** (store the survivors; in `fetch-data`, failed channels
-keep their previously stored videos instead of vanishing until the next run). The empty-guard keys
+keep their previously stored videos instead of vanishing until the next run). One `fetch-data`
+exception: if channels failed *and* the stored set couldn't be read, it's **500 with nothing
+written** (`skipWriteReason: 'prior-videos-unreadable'`), since writing would drop the failed
+channels' videos. The empty-guard keys
 on *channels that succeeded*, not on video count — a channel with zero uploads is still a success.
 When adding logic to a refresh route, keep the fetch/`settleWithConcurrency` call in the route and
 the decision in the pure aggregator.

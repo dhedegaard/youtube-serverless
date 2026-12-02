@@ -98,6 +98,32 @@ test('carried-over videos compete for the limit like fresh ones', () => {
   expect(result.carriedOverCount).toBe(1)
 })
 
+test("unreadable stored set + a failed channel → don't write, 500", () => {
+  const result = aggregateRefresh({
+    results: [ok([video('a', '2024-01-01T00:00:00Z', 'UC1')]), fail()],
+    channelIds: ['UC1', 'UC2'],
+    priorVideos: null,
+    limit: 120,
+  })
+  expect(result.videosToStore).toBeNull()
+  expect(result.skipWriteReason).toBe('prior-videos-unreadable')
+  expect(result.status).toBe(500)
+  expect(result.succeededCount).toBe(1)
+  expect(result.failedCount).toBe(1)
+})
+
+test('unreadable stored set but every channel succeeded → write normally', () => {
+  const result = aggregateRefresh({
+    results: [ok([video('a', '2024-01-01T00:00:00Z', 'UC1')])],
+    channelIds: ['UC1'],
+    priorVideos: null,
+    limit: 120,
+  })
+  expect(result.videosToStore?.map((v) => v.videoId)).toEqual(['a'])
+  expect(result.skipWriteReason).toBeNull()
+  expect(result.status).toBe(200)
+})
+
 test('no channel succeeds → 500 and null (do not overwrite stored data)', () => {
   const result = aggregateRefresh({
     results: [fail(), fail()],
@@ -109,4 +135,5 @@ test('no channel succeeds → 500 and null (do not overwrite stored data)', () =
   expect(result.succeededCount).toBe(0)
   expect(result.failedCount).toBe(2)
   expect(result.videosToStore).toBeNull()
+  expect(result.skipWriteReason).toBe('no-channel-succeeded')
 })

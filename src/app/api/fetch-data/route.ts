@@ -120,37 +120,48 @@ export const POST = async (request: NextRequest) => {
 
     // The previously stored set: failed channels keep their videos from it, and
     // authoritative shorts classifications are reused so only new videos get
-    // HEAD-checked. If the read fails, degrade to no carry-over and checking
-    // every video rather than failing the run.
-    let priorVideos: readonly Video[] = []
+    // HEAD-checked. `null` if the read fails: aggregateRefresh then skips the
+    // write when channels failed (their videos couldn't be carried over), and
+    // otherwise every video is simply re-checked.
+    let priorVideos: readonly Video[] | null = null
     try {
       priorVideos = await dbClient.getStoredVideos({ limit: MAX_STORED_VIDEOS })
     } catch (error: unknown) {
-      console.error('Failed to read prior videos; no carry-over, checking all shorts:', error)
+      console.error('Failed to read prior videos:', error)
     }
 
-    const { videosToStore, succeededCount, failedCount, carriedOverCount, status } =
-      aggregateRefresh({
-        results: channelResults,
-        channelIds: channels.map((channel) => channel.channelId),
-        priorVideos,
-        limit: MAX_STORED_VIDEOS,
-      })
+    const {
+      videosToStore,
+      skipWriteReason,
+      succeededCount,
+      failedCount,
+      carriedOverCount,
+      status,
+    } = aggregateRefresh({
+      results: channelResults,
+      channelIds: channels.map((channel) => channel.channelId),
+      priorVideos,
+      limit: MAX_STORED_VIDEOS,
+    })
 
-    // No channel succeeded — leave the existing stored videos untouched rather
-    // than blanking the homepage, and surface a hard failure for monitoring.
+    // Leave the existing stored videos untouched rather than blanking the
+    // homepage or dropping failed channels, and surface a hard failure.
     if (videosToStore == null) {
       return NextResponse.json(
         {
-          error: 'All channels failed to refresh',
+          error:
+            skipWriteReason === 'prior-videos-unreadable'
+              ? 'Some channels failed and the stored videos could not be read; nothing written'
+              : 'All channels failed to refresh',
           channelCount: channels.length,
+          succeededChannels: succeededCount,
           failedChannels: failedCount,
         },
         { status }
       )
     }
 
-    const priorShorts = reusableShortClassifications(priorVideos)
+    const priorShorts = reusableShortClassifications(priorVideos ?? [])
     const reusedCount = videosToStore.filter((video) => priorShorts.has(video.videoId)).length
 
     // Classify each stored video as a short. A failure for one video must not
