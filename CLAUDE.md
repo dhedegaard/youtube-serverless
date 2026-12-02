@@ -11,6 +11,7 @@ wired into lint or CI. Formatting follows `.prettierrc` (no semicolons, single q
 files manually before committing — but **only on code files**. Do not run it on `CLAUDE.md` or
 other markdown: it reformats the whole file (`*emphasis*` → `_emphasis_`, blank lines after list
 intros), burying the real change in unrelated churn. Hand-edit markdown instead.
+Hand-wrap markdown at 100 characters; check with a character count, not `awk length` (bytes).
 
 There are two distinct test layers:
 - **Unit (Vitest, `*.test.ts`)** live in a `__tests__/` directory next to the module they
@@ -19,7 +20,7 @@ There are two distinct test layers:
   `vitest.config.ts` (only matches `src/**/__tests__/**/*.test.ts`). Single test:
   `npx vitest run path/to/file.test.ts` or `npx vitest run -t "name"`.
 - **Integration (Playwright, `*.spec.ts`)** live in `tests/`. Single test:
-  `npx playwright test -g "name"`. Two gotchas:
+  `npx playwright test -g "name"`. Three gotchas:
   - Playwright's `webServer` runs `npm run build && npm run start`, so it always serves a
     **fresh production build** (no manual `npm run build` needed; `timeout` is raised for the
     cold build). It deliberately does **not** use the dev server: the Next dev runtime fails to
@@ -28,6 +29,8 @@ There are two distinct test layers:
   - `tests/api.spec.ts` and `tests/frontpage.spec.ts` hit the **live YouTube Data API and the
     real MongoDB**, and `/api/fetch-data` / `/api/refresh-channels` **mutate the database**.
     They need real env, so they are **local-only** — CI runs only `test:unit`.
+  - `tests/frontpage.spec.ts` only reads, so it's safe to run against prod data:
+    `direnv exec . npx playwright test tests/frontpage.spec.ts`. `api.spec.ts` writes prod data.
 
 Other notes:
 - Node 26, ESM (`"type": "module"`). TypeScript is `@tsconfig/strictest` and ESLint is
@@ -68,6 +71,7 @@ in `src/clients/youtube/`; the Mongo client + all DB access in `src/clients/mong
   `direnv exec . sh -c 'curl -X POST -H "Authorization: $SECRET" https://ut.dhedegaard.dk/api/fetch-data'`;
   its JSON (`shortsProbes`, `carriedOverVideos`, `failedChannels`) is the main diagnostic, since
   Hobby keeps runtime logs only ~1 h. Functions run in EU regions (`fra1`/`arn1`).
+  After a push, wait for the deploy before triggering: `vercel --scope <team> inspect <url> --wait`.
 
 **MongoDB shape (`youtube-serverless` db):** two collections. `channels` holds one document per
 tracked channel. `videos` holds a **single document** with a `videos` array — written with
