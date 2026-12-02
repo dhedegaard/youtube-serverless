@@ -70,6 +70,13 @@ export const createMongoDbClient = z
         revalidateTag(latestVideosTag, { expire: 0 })
       })
 
+    const readStoredVideos = async (limit: number): Promise<Video[]> => {
+      const { collection } = await getCollection<{ videos: StoredVideo[] }>('videos')
+      const { videos } = (await collection.findOne()) ?? {}
+      return videos == null ? [] : videos.map(normalizeStoredVideo).slice(0, limit)
+    }
+
+    /** Cached read for rendering; may lag writes made outside this deployment by up to an hour. */
     const getLatestVideos = z
       .function({
         input: [z.object({ limit: z.int().check(z.positive()) })],
@@ -77,14 +84,24 @@ export const createMongoDbClient = z
       })
       .implementAsync(async function getLatestVideos({ limit }): Promise<Video[]> {
         return await unstable_cache(
-          async () => {
-            const { collection } = await getCollection<{ videos: StoredVideo[] }>('videos')
-            const { videos } = (await collection.findOne()) ?? {}
-            return videos == null ? [] : videos.map(normalizeStoredVideo).slice(0, limit)
-          },
+          () => readStoredVideos(limit),
           ['latest-videos', String(limit)],
           { revalidate: 60 * 60, tags: [latestVideosTag] }
         )()
+      })
+
+    /**
+     * Uncached read straight from the database, for the refresh job: its carry-over
+     * and shorts reuse must reflect what's stored now, even when another process
+     * (e.g. a local run against the same database) wrote it without clearing our cache.
+     */
+    const getStoredVideos = z
+      .function({
+        input: [z.object({ limit: z.int().check(z.positive()) })],
+        output: z.readonly(z.array(VideoSchema)),
+      })
+      .implementAsync(async function getStoredVideos({ limit }): Promise<Video[]> {
+        return await readStoredVideos(limit)
       })
 
     const close = z
@@ -102,6 +119,7 @@ export const createMongoDbClient = z
       updateChannel,
       putLatestVideos,
       getLatestVideos,
+      getStoredVideos,
       close,
     }
   })

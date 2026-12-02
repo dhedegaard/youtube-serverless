@@ -8,6 +8,8 @@ export interface RefreshAggregate {
   videosToStore: readonly VideoWithoutShortClassification[] | null
   succeededCount: number
   failedCount: number
+  /** How many of `videosToStore` were carried over from failed channels. */
+  carriedOverCount: number
   status: 200 | 207 | 500
 }
 
@@ -17,32 +19,68 @@ export interface RefreshAggregate {
  *
  * - no channel succeeded  → don't overwrite stored data (`null`), status 500
  * - every channel succeeded → status 200
- * - some succeeded, some failed → status 207 (store the survivors)
+ * - some succeeded, some failed → status 207 (store the survivors, plus each
+ *   failed channel's previously stored videos so a transient failure doesn't
+ *   blank that channel until the next run)
  *
  * The empty-guard keys on *channels that succeeded*, not on the video count: a
  * channel that legitimately has no uploads is still a success.
  */
-export const aggregateRefresh = (
-  results: readonly PromiseSettledResult<readonly VideoWithoutShortClassification[]>[],
+export const aggregateRefresh = ({
+  results,
+  channelIds,
+  priorVideos,
+  limit,
+}: {
+  results: readonly PromiseSettledResult<readonly VideoWithoutShortClassification[]>[]
+  /** `channelIds[i]` is the channel `results[i]` was fetched for. */
+  channelIds: readonly string[]
+  /** The currently stored set; only failed channels' videos are carried over. */
+  priorVideos: readonly VideoWithoutShortClassification[]
   limit: number
-): RefreshAggregate => {
-  const succeeded = results.filter(
-    (result): result is PromiseFulfilledResult<readonly VideoWithoutShortClassification[]> =>
-      result.status === 'fulfilled'
-  )
-  const succeededCount = succeeded.length
-  const failedCount = results.length - succeededCount
+}): RefreshAggregate => {
+  const fresh: VideoWithoutShortClassification[] = []
+  const failedChannelIds = new Set<string>()
+  let failedCount = 0
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled') {
+      fresh.push(...result.value)
+      return
+    }
+    failedCount += 1
+    const channelId = channelIds[index]
+    if (channelId != null) failedChannelIds.add(channelId)
+  })
+  const succeededCount = results.length - failedCount
   const status = refreshStatus(succeededCount, failedCount)
 
   if (succeededCount === 0) {
-    return { videosToStore: null, succeededCount, failedCount, status }
+    return {
+      videosToStore: null,
+      succeededCount,
+      failedCount,
+      carriedOverCount: 0,
+      status,
+    } satisfies RefreshAggregate
   }
 
-  const videosToStore = succeeded
-    .flatMap((result) => result.value)
+  // Trade-off: a channel that fails on every run (e.g. a persistent 403) keeps
+  // its last videos until newer uploads push them out of `limit`, rather than
+  // vanishing. The run still reports it via the 207 and `failedCount`.
+  const carriedOver = priorVideos.filter((video) => failedChannelIds.has(video.channelId))
+  const videosToStore = [...fresh, ...carriedOver]
     // Newest-first, then keep only the most recent `limit`.
     .sort((a, b) => b.videoPublishedAt.localeCompare(a.videoPublishedAt))
     .slice(0, limit)
+  const carriedOverCount = videosToStore.filter((video) =>
+    failedChannelIds.has(video.channelId)
+  ).length
 
-  return { videosToStore, succeededCount, failedCount, status }
+  return {
+    videosToStore,
+    succeededCount,
+    failedCount,
+    carriedOverCount,
+    status,
+  } satisfies RefreshAggregate
 }

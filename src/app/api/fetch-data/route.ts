@@ -118,10 +118,24 @@ export const POST = async (request: NextRequest) => {
       }
     })
 
-    const { videosToStore, succeededCount, failedCount, status } = aggregateRefresh(
-      channelResults,
-      MAX_STORED_VIDEOS
-    )
+    // The previously stored set: failed channels keep their videos from it, and
+    // authoritative shorts classifications are reused so only new videos get
+    // HEAD-checked. If the read fails, degrade to no carry-over and checking
+    // every video rather than failing the run.
+    let priorVideos: readonly Video[] = []
+    try {
+      priorVideos = await dbClient.getStoredVideos({ limit: MAX_STORED_VIDEOS })
+    } catch (error: unknown) {
+      console.error('Failed to read prior videos; no carry-over, checking all shorts:', error)
+    }
+
+    const { videosToStore, succeededCount, failedCount, carriedOverCount, status } =
+      aggregateRefresh({
+        results: channelResults,
+        channelIds: channels.map((channel) => channel.channelId),
+        priorVideos,
+        limit: MAX_STORED_VIDEOS,
+      })
 
     // No channel succeeded — leave the existing stored videos untouched rather
     // than blanking the homepage, and surface a hard failure for monitoring.
@@ -136,17 +150,7 @@ export const POST = async (request: NextRequest) => {
       )
     }
 
-    // Reuse authoritative shorts classifications from the previously stored set so
-    // we only HEAD-check videos not yet definitively classified. Degrade to
-    // checking everything if the prior read fails.
-    let priorShorts = reusableShortClassifications([])
-    try {
-      priorShorts = reusableShortClassifications(
-        await dbClient.getLatestVideos({ limit: MAX_STORED_VIDEOS })
-      )
-    } catch (error: unknown) {
-      console.error('Failed to read prior shorts classifications; checking all videos:', error)
-    }
+    const priorShorts = reusableShortClassifications(priorVideos)
     const reusedCount = videosToStore.filter((video) => priorShorts.has(video.videoId)).length
 
     // Classify each stored video as a short. A failure for one video must not
@@ -199,6 +203,7 @@ export const POST = async (request: NextRequest) => {
         succeededChannels: succeededCount,
         failedChannels: failedCount,
         videoCount: videos.length,
+        carriedOverVideos: carriedOverCount,
         reusedShortClassifications: reusedCount,
         shortsProbes,
       },
