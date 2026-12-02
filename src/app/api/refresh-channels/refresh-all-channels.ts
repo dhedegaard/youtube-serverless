@@ -16,9 +16,10 @@ export interface RefreshAllChannelsResult {
  * that channel failed and leaves its existing data in place. Pure aside from the
  * injected `refreshOne`, so the continue-on-failure behaviour is unit-testable.
  *
- * Channels are refreshed in batches of `concurrency` (bounded so a large channel
- * set can't fan out into a burst of concurrent `channels.list` calls and trip
- * YouTube rate limits). Results and errors are assembled in input order.
+ * At most `concurrency` channels are refreshed at once, via a rolling pool
+ * (`settleWithConcurrency`), so a large channel set can't fan out into a burst
+ * of concurrent `channels.list` calls and trip YouTube rate limits. Results and
+ * errors are assembled in input order.
  */
 export const refreshAllChannels = async (
   channels: readonly Channel[],
