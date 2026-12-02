@@ -3,6 +3,7 @@
 import { useSearchParams as useNextSearchParams, usePathname } from 'next/navigation'
 import { useCallback, useMemo } from 'react'
 import * as z from 'zod/mini'
+import { buildSearchParamsHref } from '../utils/search-params-href'
 
 const SearchParams = z.object({
   showShorts: z.optional(z.literal('1')),
@@ -17,18 +18,17 @@ export const useSearchParams = () => {
     [rawSearchParams]
   )
 
+  // Replaces the params this hook manages and keeps any others (utm_*, …) and
+  // the hash.
   const setSearchParams = useCallback(
     (searchParams: SearchParams) => {
-      const newSearchParams = new URLSearchParams()
-      for (const [key, value] of Object.entries(searchParams)) {
-        if (value != null && value !== '') {
-          // eslint-disable-next-line @typescript-eslint/no-base-to-string
-          newSearchParams.set(key, String(value))
-        }
-      }
-
-      const href =
-        newSearchParams.size === 0 ? pathname : `${pathname}?${newSearchParams.toString()}`
+      const managedKeys = Object.keys(SearchParams.shape) as (keyof SearchParams)[]
+      const href = buildSearchParamsHref({
+        pathname,
+        currentSearch: window.location.search,
+        hash: window.location.hash,
+        updates: new Map(managedKeys.map((key) => [key, searchParams[key]])),
+      })
       window.history.replaceState(null, '', href)
     },
     [pathname]
