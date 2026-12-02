@@ -55,8 +55,9 @@ A YouTube subscription replacement: it tracks a set of channels, periodically pu
 latest uploads into MongoDB, and renders them as a grid. The frontend never calls YouTube
 directly — it only reads pre-computed videos from the DB.
 
-**Data flow:** `POST /api/fetch-data` (intended to run on a schedule — see Vercel Cron and the
-`CRON_SECRET` note in `src/utils/api-helpers.ts`) is the heavy refresh job. Per channel it:
+**Data flow:** `POST /api/fetch-data` (run on a schedule by an external caller — see below; the
+`CRON_SECRET` auth in `src/utils/api-helpers.ts` is left from Vercel Cron) is the heavy refresh
+job. Per channel it:
 lists the uploads playlist (`getVideosForChannelId`), fetches durations/live status
 (`getContentDetailsForVideos`), classifies shorts, sorts newest-first, keeps the latest ~120,
 and writes them. The homepage server component reads that stored set. The YouTube client lives
