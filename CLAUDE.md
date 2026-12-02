@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## Commands
 
 Scripts are in `package.json`. CI runs only `test:unit`; `test:integration` (alias `playwright`)
@@ -60,16 +58,6 @@ lists the uploads playlist (`getVideosForChannelId`), fetches durations/live sta
 and writes them. The homepage server component reads that stored set. The YouTube client lives
 in `src/clients/youtube/`; the Mongo client + all DB access in `src/clients/mongodb/`.
 
-**Per-channel resilience (both refresh routes):** channels are refreshed independently via
-`Promise.allSettled`, so one failing channel never aborts the run. The settled results are fed
-to a *pure, unit-tested* aggregator — `aggregateRefresh` (`fetch-data`) and `refreshAllChannels`
-(`refresh-channels`) — which decides what to persist and shares one HTTP-status policy
-(`src/utils/refresh-status.ts`, `refreshStatus`): **no channel succeeded → 500** (and the DB is
-left untouched rather than blanked — `videosToStore` is `null`), **all succeeded → 200**, **some
-succeeded → 207** (store the survivors). The empty-guard keys on *channels that succeeded*, not
-on video count — a channel with zero uploads is still a success. When adding logic to a refresh
-route, keep the fetch/`allSettled` in the route and the decision in the pure aggregator.
-
 **MongoDB shape (`youtube-serverless` db):** two collections. `channels` holds one document per
 tracked channel. `videos` holds a **single document** with a `videos` array — written with
 `updateOne({}, …, { upsert: true })` and read with `findOne()`. Stored videos may predate the
@@ -83,11 +71,6 @@ default and the "Show shorts" toggle is **purely client-side** (`?showShorts=1`)
 `window.history` and kept in sync with Next's `useSearchParams` (`src/hooks/use-search-params.ts`).
 Because filtering happens client-side over the already-fetched set, the visible long-video count
 varies with how many of the latest videos are shorts. Styling is Tailwind v4 + daisyUI.
-
-**Caching (layered, invalidated explicitly):** page `revalidate = 3600`; the `getVideos` action
-is wrapped in React `cache`; `getLatestVideos` is wrapped in `unstable_cache` (tag
-`latest-videos`, 1h revalidate). Writes invalidate via `revalidateTag('latest-videos')`
-(`putLatestVideos`) and `revalidatePath('/')` (the routes).
 
 **API routes** (all under `src/app/api/`, all gated by `isApiRequestAuthenticated`, which accepts
 `Authorization: Bearer <CRON_SECRET>`, `Authorization: <SECRET>`, or `?token=<SECRET>`).
@@ -111,6 +94,3 @@ would match the literal header `Bearer undefined`.
   repository-wide; keep it for consistency. Parsing uniformly uses `parseAsync`.
 - Keep network/`fetch` and `SERVER_ENV` access out of pure logic so it stays unit-testable — see
   `src/clients/youtube/playlist-items.ts` (pure parse + filter) vs `index.ts` (does the fetch).
-- When handling YouTube playlist data, remember deleted/private videos stay in the uploads
-  playlist with degraded fields (empty thumbnails, no `videoPublishedAt`); they're dropped by
-  whitelisting `public`/`unlisted` `privacyStatus` rather than blacklisting bad values.
