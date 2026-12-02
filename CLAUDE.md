@@ -79,7 +79,8 @@ use the uncached `getStoredVideos` — writes from another process don't invalid
 **Frontend:** App Router, React 19 with the **React Compiler enabled** (`reactCompiler: true`).
 Manual `useMemo`/`useCallback`/`memo` are kept intentionally as a safety net alongside the
 compiler — **do not strip them**; adding them is fine too. The page (`src/app/page.tsx`) is a
-server component pulling the latest 60 via the `getVideos` server action. Shorts are hidden by
+server component pulling the latest 60 via `getVideos` (`src/app/actions.ts`, a plain server
+function, deliberately not `'use server'` so it isn't a public endpoint). Shorts are hidden by
 default and the "Show shorts" toggle is **purely client-side** (`?showShorts=1`), driven through
 `window.history` and kept in sync with Next's `useSearchParams` (`src/hooks/use-search-params.ts`).
 Because filtering happens client-side over the already-fetched set, the visible long-video count

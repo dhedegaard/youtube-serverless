@@ -1,5 +1,5 @@
-'use server'
-
+// Deliberately not `'use server'`: only the page (a server component) calls this,
+// and as a server action it would also be a public, unauthenticated POST endpoint.
 import { cache } from 'react'
 import * as z from 'zod/mini'
 import { createMongoDbClient } from '../clients/mongodb'

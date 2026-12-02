@@ -6,10 +6,10 @@ import { Logo } from '../components/Logo'
 // Route error boundary: shown when the homepage data load (getVideos) throws.
 export default function IndexError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string }
-  reset: () => void
+  retry: () => void
 }) {
   useEffect(() => {
     console.error(error)
@@ -20,7 +20,8 @@ export default function IndexError({
       <Logo width={48} height={48} />
       <h1 className="text-xl font-semibold text-gray-800">Something went wrong</h1>
       <p className="text-gray-500">Failed to load the latest videos.</p>
-      <button type="button" onClick={reset} className="btn btn-primary">
+      {/* `retry` re-fetches the failed data; `reset` would only re-render the same error. */}
+      <button type="button" onClick={retry} className="btn btn-primary">
         Try again
       </button>
     </main>
