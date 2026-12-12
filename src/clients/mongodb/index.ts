@@ -112,10 +112,6 @@ export const createMongoDbClient = z
         await client.close()
       })
 
-    // No explicit `client.connect()`: the driver connects on the first operation,
-    // so a `getLatestVideos` call served from `unstable_cache` never opens a
-    // connection (and doesn't fail when the database is unreachable).
-
     return Promise.resolve({
       getChannels,
       updateChannel,
