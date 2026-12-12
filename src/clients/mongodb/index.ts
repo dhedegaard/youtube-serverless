@@ -18,38 +18,6 @@ const readStoredVideos = async (client: MongoClient, limit: number): Promise<Vid
   return videos == null ? [] : videos.map(normalizeStoredVideo).slice(0, limit)
 }
 
-/**
- * Cached read for rendering; may lag writes made outside this deployment by up to an hour.
- *
- * The cached callback opens and closes its own client: when the entry is stale, Next returns it
- * and runs the callback in the background, after the caller has returned, so it must not use a
- * client tied to the caller. A fresh cache hit opens no connection at all.
- */
-export const getLatestVideos = z
-  .function({
-    input: [
-      z.object({
-        connectionString: z.string().check(z.minLength(1)),
-        limit: z.int().check(z.positive()),
-      }),
-    ],
-    output: z.readonly(z.array(VideoSchema)),
-  })
-  .implementAsync(async function getLatestVideos({ connectionString, limit }): Promise<Video[]> {
-    return await unstable_cache(
-      async () => {
-        const client = new MongoClient(connectionString, { appName: APP_NAME })
-        try {
-          return await readStoredVideos(client, limit)
-        } finally {
-          await client.close()
-        }
-      },
-      ['latest-videos', String(limit)],
-      { revalidate: 60 * 60, tags: [LATEST_VIDEOS_TAG] }
-    )()
-  })
-
 export const createMongoDbClient = z
   .function({
     input: [z.object({ connectionString: z.string().check(z.minLength(1)) })],
@@ -109,6 +77,33 @@ export const createMongoDbClient = z
       })
 
     /**
+     * Cached read for rendering; may lag writes made outside this deployment by up to an hour.
+     *
+     * The cached callback opens and closes its own client rather than using this one: on a stale
+     * hit Next returns the cached value and runs the callback in the background, after the caller
+     * has returned and closed this client.
+     */
+    const getLatestVideos = z
+      .function({
+        input: [z.object({ limit: z.int().check(z.positive()) })],
+        output: z.readonly(z.array(VideoSchema)),
+      })
+      .implementAsync(async function getLatestVideos({ limit }): Promise<Video[]> {
+        return await unstable_cache(
+          async () => {
+            const cacheClient = new MongoClient(connectionString, { appName: APP_NAME })
+            try {
+              return await readStoredVideos(cacheClient, limit)
+            } finally {
+              await cacheClient.close()
+            }
+          },
+          ['latest-videos', String(limit)],
+          { revalidate: 60 * 60, tags: [LATEST_VIDEOS_TAG] }
+        )()
+      })
+
+    /**
      * Uncached read straight from the database, for the refresh job: its carry-over
      * and shorts reuse must reflect what's stored now, even when another process
      * (e.g. a local run against the same database) wrote it without clearing our cache.
@@ -136,6 +131,7 @@ export const createMongoDbClient = z
       getChannels,
       updateChannel,
       putLatestVideos,
+      getLatestVideos,
       getStoredVideos,
       close,
     }
