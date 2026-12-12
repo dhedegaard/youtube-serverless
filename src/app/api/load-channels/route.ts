@@ -4,6 +4,7 @@ import { createMongoDbClient } from '../../../clients/mongodb'
 import { Channel } from '../../../models/channel'
 import { isApiRequestAuthenticated } from '../../../utils/api-helpers'
 import { SERVER_ENV } from '../../../utils/server-env'
+import { type SaveChannelsOutcome, saveChannels, saveChannelsResponse } from './save-channels'
 
 export const revalidate = 0
 
@@ -47,34 +48,28 @@ export const POST = async (request: NextRequest): Promise<NextResponse<Result>> 
 
   const { channels } = requestBodyResult.data
 
-  // Channels are upserted one at a time, so a failure can leave earlier ones saved. Upserts are
-  // keyed on channelId, so resending the whole batch is safe.
-  let savedCount = 0
+  let outcome: SaveChannelsOutcome | null = null
   try {
     const dbClient = await createMongoDbClient({
       connectionString: SERVER_ENV.MONGODB_URI,
     })
     try {
-      // NOTE: This is slow an imperative, but we avoid extending the db-client interface any further.
-      for (const channel of channels) {
-        await dbClient.updateChannel({ channel })
-        savedCount += 1
-      }
+      // NOTE: This is slow and imperative, but we avoid extending the db-client interface any further.
+      outcome = await saveChannels({
+        channels,
+        updateChannel: (channel) => dbClient.updateChannel({ channel }),
+      })
     } finally {
       await dbClient.close()
     }
-    return NextResponse.json<Result>(
-      { statusCode: 200, message: `Saved/updated ${channels.length.toString()} channels` },
-      { status: 200 }
-    )
   } catch (error: unknown) {
-    console.error(error)
-    return NextResponse.json<Result>(
-      {
-        statusCode: 500,
-        message: `Internal server error after saving ${savedCount.toString()} of ${channels.length.toString()} channels`,
-      },
-      { status: 500 }
-    )
+    // Connecting (or closing) failed: keep any count already reached.
+    outcome = { status: 'failed', savedCount: outcome?.savedCount ?? 0, error }
   }
+
+  if (outcome.status === 'failed') {
+    console.error(outcome.error)
+  }
+  const result = saveChannelsResponse(outcome, channels.length)
+  return NextResponse.json<Result>(result, { status: result.statusCode })
 }
