@@ -2,11 +2,12 @@
 
 ## Commands
 
-Scripts are in `package.json`. CI runs only `test:unit`; `test:integration` (alias `playwright`)
-is the Playwright suite.
+Scripts are in `package.json`. CI runs `typecheck`, `lint`, `build` (dummy env + a throwaway
+MongoDB service, so the homepage prerenders) and `test:unit` — never the Playwright suite
+(`test:integration`, alias `playwright`).
 
 There is **no `format` script** and `npm run lint` is **ESLint-only** — Prettier is not
-wired into lint or CI. Formatting follows `.prettierrc` (no semicolons, single quotes,
+wired into lint or CI. Formatting follows `.prettierrc.json` (no semicolons, single quotes,
 `printWidth` 100, `prettier-plugin-tailwindcss`); run `npx prettier --write` on changed
 files manually before committing — but **only on code files**. Do not run it on `CLAUDE.md` or
 other markdown: it reformats the whole file (`*emphasis*` → `_emphasis_`, blank lines after list
