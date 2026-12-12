@@ -109,7 +109,13 @@ export const createMongoDbClient = z
         output: z.void(),
       })
       .implementAsync(async function close() {
-        await client.close()
+        // Callers close in `finally`; a rejection there would replace the response the
+        // route already chose (e.g. turn a successful write into a bare 500), so log instead.
+        try {
+          await client.close()
+        } catch (error: unknown) {
+          console.error('Failed to close the MongoDB client:', error)
+        }
       })
 
     await client.connect()

@@ -16,5 +16,5 @@ the decision in the pure aggregator.
 
 `load-channels` (restore counterpart of `dump-channels`) saves one channel at a time via the
 unit-tested `saveChannels`, stopping at the first failure: 500 with "Saved/updated X of N", and
-retrying is safe (upserts). Known and accepted across routes: a rejecting `dbClient.close()` in
-`finally` replaces the chosen response.
+retrying is safe (upserts). `dbClient.close()` never rejects (it logs), so closing in `finally`
+can't replace the response a route chose.
