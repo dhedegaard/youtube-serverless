@@ -12,7 +12,7 @@ export const createMongoDbClient = z
   .function({
     input: [z.object({ connectionString: z.string().check(z.minLength(1)) })],
   })
-  .implementAsync(async function createMongoDbClient({ connectionString }) {
+  .implementAsync(function createMongoDbClient({ connectionString }) {
     const databaseName = 'youtube-serverless'
 
     const client = new MongoClient(connectionString, { appName: 'youtube-serverless' })
@@ -112,14 +112,16 @@ export const createMongoDbClient = z
         await client.close()
       })
 
-    await client.connect()
+    // No explicit `client.connect()`: the driver connects on the first operation,
+    // so a `getLatestVideos` call served from `unstable_cache` never opens a
+    // connection (and doesn't fail when the database is unreachable).
 
-    return {
+    return Promise.resolve({
       getChannels,
       updateChannel,
       putLatestVideos,
       getLatestVideos,
       getStoredVideos,
       close,
-    }
+    })
   })
