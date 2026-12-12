@@ -79,6 +79,9 @@ tracked channel. `videos` holds a **single document** with a `videos` array — 
 shorts fields, so `normalizeStoredVideo` backfills `isShort`/`shortDetectionMethod` on read.
 `getLatestVideos` is `unstable_cache`d (1 h, tag `latest-videos`) for rendering; refresh logic must
 use the uncached `getStoredVideos` — writes from another process don't invalidate the cache.
+`getLatestVideos` is standalone (not on `createMongoDbClient`) and its cached callback opens and
+closes its own client: on a stale hit Next runs the callback in the background after the caller
+has returned, so a caller-owned client would already be closed.
 
 **Frontend:** App Router, React 19 with the **React Compiler enabled** (`reactCompiler: true`).
 Manual `useMemo`/`useCallback`/`memo` are kept intentionally as a safety net alongside the
