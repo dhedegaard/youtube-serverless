@@ -8,27 +8,19 @@ import { normalizeStoredVideo, type StoredVideo } from './normalize-stored-video
 const ChannelSchema = Channel as z.ZodMiniType<Channel, Channel>
 const VideoSchema = Video as z.ZodMiniType<Video, Video>
 
-const DATABASE_NAME = 'youtube-serverless'
-const APP_NAME = 'youtube-serverless'
-const LATEST_VIDEOS_TAG = 'latest-videos'
-
-const readStoredVideos = async (client: MongoClient, limit: number): Promise<Video[]> => {
-  const collection = client.db(DATABASE_NAME).collection<{ videos: StoredVideo[] }>('videos')
-  const { videos } = (await collection.findOne()) ?? {}
-  return videos == null ? [] : videos.map(normalizeStoredVideo).slice(0, limit)
-}
-
 export const createMongoDbClient = z
   .function({
     input: [z.object({ connectionString: z.string().check(z.minLength(1)) })],
   })
   .implementAsync(async function createMongoDbClient({ connectionString }) {
-    const client = new MongoClient(connectionString, { appName: APP_NAME })
+    const databaseName = 'youtube-serverless'
+
+    const client = new MongoClient(connectionString, { appName: 'youtube-serverless' })
 
     type Collection = 'channels' | 'videos'
 
     const getCollection = <C extends Document = never>(collectionName: Collection) => {
-      const collection = client.db(DATABASE_NAME).collection<C>(collectionName)
+      const collection = client.db(databaseName).collection<C>(collectionName)
 
       return Promise.resolve({
         collection,
@@ -65,6 +57,8 @@ export const createMongoDbClient = z
         await collection.replaceOne({ channelId: channel.channelId }, channel, { upsert: true })
       })
 
+    const latestVideosTag = 'latest-videos'
+
     const putLatestVideos = z
       .function({
         input: [z.object({ videos: z.readonly(z.array(VideoSchema)) })],
@@ -73,16 +67,16 @@ export const createMongoDbClient = z
       .implementAsync(async function putVideo({ videos }) {
         const { collection } = await getCollection<{ videos: Video[] }>('videos')
         await collection.updateOne({}, { $set: { videos: [...videos] } }, { upsert: true })
-        revalidateTag(LATEST_VIDEOS_TAG, { expire: 0 })
+        revalidateTag(latestVideosTag, { expire: 0 })
       })
 
-    /**
-     * Cached read for rendering; may lag writes made outside this deployment by up to an hour.
-     *
-     * The cached callback opens and closes its own client rather than using this one: on a stale
-     * hit Next returns the cached value and runs the callback in the background, after the caller
-     * has returned and closed this client.
-     */
+    const readStoredVideos = async (limit: number): Promise<Video[]> => {
+      const { collection } = await getCollection<{ videos: StoredVideo[] }>('videos')
+      const { videos } = (await collection.findOne()) ?? {}
+      return videos == null ? [] : videos.map(normalizeStoredVideo).slice(0, limit)
+    }
+
+    /** Cached read for rendering; may lag writes made outside this deployment by up to an hour. */
     const getLatestVideos = z
       .function({
         input: [z.object({ limit: z.int().check(z.positive()) })],
@@ -90,16 +84,9 @@ export const createMongoDbClient = z
       })
       .implementAsync(async function getLatestVideos({ limit }): Promise<Video[]> {
         return await unstable_cache(
-          async () => {
-            const cacheClient = new MongoClient(connectionString, { appName: APP_NAME })
-            try {
-              return await readStoredVideos(cacheClient, limit)
-            } finally {
-              await cacheClient.close()
-            }
-          },
+          () => readStoredVideos(limit),
           ['latest-videos', String(limit)],
-          { revalidate: 60 * 60, tags: [LATEST_VIDEOS_TAG] }
+          { revalidate: 60 * 60, tags: [latestVideosTag] }
         )()
       })
 
@@ -114,7 +101,7 @@ export const createMongoDbClient = z
         output: z.readonly(z.array(VideoSchema)),
       })
       .implementAsync(async function getStoredVideos({ limit }): Promise<Video[]> {
-        return await readStoredVideos(client, limit)
+        return await readStoredVideos(limit)
       })
 
     const close = z
