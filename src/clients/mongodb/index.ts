@@ -12,7 +12,7 @@ export const createMongoDbClient = z
   .function({
     input: [z.object({ connectionString: z.string().check(z.minLength(1)) })],
   })
-  .implementAsync(function createMongoDbClient({ connectionString }) {
+  .implementAsync(async function createMongoDbClient({ connectionString }) {
     const databaseName = 'youtube-serverless'
 
     const client = new MongoClient(connectionString, { appName: 'youtube-serverless' })
@@ -112,12 +112,14 @@ export const createMongoDbClient = z
         await client.close()
       })
 
-    return Promise.resolve({
+    await client.connect()
+
+    return {
       getChannels,
       updateChannel,
       putLatestVideos,
       getLatestVideos,
       getStoredVideos,
       close,
-    })
+    }
   })
