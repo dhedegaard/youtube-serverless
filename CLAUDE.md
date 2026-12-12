@@ -19,6 +19,9 @@ There are two distinct test layers:
   server — fast and CI-safe. This is the layer to extend for pure logic. Config:
   `vitest.config.ts` (only matches `src/**/__tests__/**/*.test.ts`). Single test:
   `npx vitest run path/to/file.test.ts` or `npx vitest run -t "name"`.
+  The MongoDB client is unit-testable without a DB: `vi.mock('mongodb', …)` with mocks from
+  `vi.hoisted`, then `await import('../index')`
+  (see `src/clients/mongodb/__tests__/close.test.ts`).
 - **Integration (Playwright, `*.spec.ts`)** live in `tests/`. Single test:
   `npx playwright test -g "name"`. Three gotchas:
   - Playwright's `webServer` runs `npm run build && npm run start`, so it always serves a
