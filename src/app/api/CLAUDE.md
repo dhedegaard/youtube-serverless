@@ -13,3 +13,8 @@ channels' videos. The empty-guard keys
 on *channels that succeeded*, not on video count — a channel with zero uploads is still a success.
 When adding logic to a refresh route, keep the fetch/`settleWithConcurrency` call in the route and
 the decision in the pure aggregator.
+
+`load-channels` (restore counterpart of `dump-channels`) saves one channel at a time via the
+unit-tested `saveChannels`, stopping at the first failure: 500 with "Saved/updated X of N", and
+retrying is safe (upserts). Known and accepted across routes: a rejecting `dbClient.close()` in
+`finally` replaces the chosen response.

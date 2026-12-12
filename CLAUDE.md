@@ -51,6 +51,8 @@ app and most route modules fail to load if any are missing. Set them in `.envrc`
 - `.envrc`'s `MONGODB_URI` is the **production** database: local `fetch-data`/`refresh-channels`
   runs (incl. `tests/api.spec.ts`) write prod data. For read-only scratch scripts:
   `direnv exec . env NODE_PATH=$PWD/node_modules node <script>.cjs`.
+  Use this to check a suspected data bug against prod before reporting it (e.g. count stored
+  videos by `shortDetectionMethod`/null duration); keep such scripts in the scratchpad.
 
 ## Architecture
 
