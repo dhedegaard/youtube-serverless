@@ -37,7 +37,7 @@ export const POST = async (request: NextRequest): Promise<NextResponse<Result>> 
     )
   }
 
-  const requestBodyResult = requestBodySchema.safeParse(requestJson)
+  const requestBodyResult = await requestBodySchema.safeParseAsync(requestJson)
   if (!requestBodyResult.success) {
     return NextResponse.json<Result>(
       { statusCode: 400, message: 'Missing or bad request body' },
@@ -47,6 +47,9 @@ export const POST = async (request: NextRequest): Promise<NextResponse<Result>> 
 
   const { channels } = requestBodyResult.data
 
+  // Channels are upserted one at a time, so a failure can leave earlier ones saved. Upserts are
+  // keyed on channelId, so resending the whole batch is safe.
+  let savedCount = 0
   try {
     const dbClient = await createMongoDbClient({
       connectionString: SERVER_ENV.MONGODB_URI,
@@ -55,6 +58,7 @@ export const POST = async (request: NextRequest): Promise<NextResponse<Result>> 
       // NOTE: This is slow an imperative, but we avoid extending the db-client interface any further.
       for (const channel of channels) {
         await dbClient.updateChannel({ channel })
+        savedCount += 1
       }
     } finally {
       await dbClient.close()
@@ -66,7 +70,10 @@ export const POST = async (request: NextRequest): Promise<NextResponse<Result>> 
   } catch (error: unknown) {
     console.error(error)
     return NextResponse.json<Result>(
-      { statusCode: 500, message: 'Internal server error' },
+      {
+        statusCode: 500,
+        message: `Internal server error after saving ${savedCount.toString()} of ${channels.length.toString()} channels`,
+      },
       { status: 500 }
     )
   }
