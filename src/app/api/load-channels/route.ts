@@ -47,19 +47,27 @@ export const POST = async (request: NextRequest): Promise<NextResponse<Result>> 
 
   const { channels } = requestBodyResult.data
 
-  const dbClient = await createMongoDbClient({
-    connectionString: SERVER_ENV.MONGODB_URI,
-  })
   try {
-    // NOTE: This is slow an imperative, but we avoid extending the db-client interface any further.
-    for (const channel of channels) {
-      await dbClient.updateChannel({ channel })
+    const dbClient = await createMongoDbClient({
+      connectionString: SERVER_ENV.MONGODB_URI,
+    })
+    try {
+      // NOTE: This is slow an imperative, but we avoid extending the db-client interface any further.
+      for (const channel of channels) {
+        await dbClient.updateChannel({ channel })
+      }
+    } finally {
+      await dbClient.close()
     }
     return NextResponse.json<Result>(
       { statusCode: 200, message: `Saved/updated ${channels.length.toString()} channels` },
       { status: 200 }
     )
-  } finally {
-    await dbClient.close()
+  } catch (error: unknown) {
+    console.error(error)
+    return NextResponse.json<Result>(
+      { statusCode: 500, message: 'Internal server error' },
+      { status: 500 }
+    )
   }
 }
